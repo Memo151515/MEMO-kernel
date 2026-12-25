@@ -1,4 +1,4 @@
-# MNG/MEMO — MEMO Kernel 1.2.0
+# MNG/MEMO — MEMO Kernel 1.3.0
 
 **MEMO**, sıfırdan yazılmış, Linux benzeri bir kernel'dir; üzerine kurulacak userland **MNG** ("MNG is Not GNU") ile birlikte sistemin adı **MNG/MEMO** olur (GNU/Linux gibi).
 **MEMO** is a from-scratch, Linux-like kernel. Together with the **MNG** userland ("MNG is Not GNU") the system is called **MNG/MEMO**.
@@ -8,7 +8,8 @@
 | Alan / Area | Durum / State |
 |---|---|
 | x86_64 (higher-half, long mode) ve i386 | çalışıyor / working (`make ARCH=...`) |
-| MBoot v1.1 (BIOS), VBE framebuffer, E820 | çalışıyor / working |
+| MBoot v1.2 (BIOS), VBE framebuffer, E820 | çalışıyor / working |
+| **UEFI** önyükleme stub'ı (`arch/x86_64/uefi.c`, `make UEFI=1`) | deneysel / experimental |
 | Süreç başına bellek alanı, ELF yükleyici / per-process address spaces, ELF loader | **x86_64**, statik ELF (static / static-PIE) |
 | Linux x86_64 syscall uyumluluğu / Linux syscall ABI | temel set: glibc'li statik programlar çalışıyor / basic set, static glibc programs run |
 | ext2 / ext3 / **ext4** | **salt okunur / read-only** (extents, 64-bit, htree); yazma + journal yok / no write, no journal |
@@ -22,7 +23,7 @@
 - **Dinamik linkleme** (ld.so / `PT_INTERP`), `fork`/`execve`/`wait4`/`clone`/threads, pipe, signals → busybox, Wine, glibc'li çoğu program
 - **Çekirdek modülü uyumluluk katmanı (LinuxKPI benzeri)**: Linux kernel API'sini taklit eden bir katman — NVIDIA'nın kapalı `nvidia.ko` sürücüsü için gerekli, çok büyük bir iş
 - **ext4 yazma**, VFS katmanı, `/proc` `/sys` `/dev`
-- **Gerçek PC**: şu an yalnızca eski BIOS/CSM boot (MBoot). UEFI önyükleme (GOP framebuffer) + ACPI + AHCI/NVMe + USB (klavye/fare) gerekli. QEMU'da test edildi, **gerçek donanımda denenmedi**.
+- **Gerçek PC**: şu an **BIOS/CSM boot** (MBoot). **UEFI önyükleme**: deneysel stub `arch/x86_64/uefi.c` olarak eklendi (`make ARCH=x86_64 UEFI=1`); GOP framebuffer + ACPI + AHCI/NVMe + USB henüz yok. QEMU'da test edildi, **gerçek donanımda denenmedi**.
 - **Wayland/X11 ve masaüstü (Hyprland, XFCE, KDE Plasma)**: DRM/KMS, evdev, Mesa + GPU sürücüsü, unix soketleri, mmap/poll/epoll/eventfd, shm, D-Bus gerekir
 
 ## Derleme / Building

@@ -62,6 +62,10 @@ obj-y  += drivers/serial/serial.o kernel/net/net.o drivers/net/e1000.o shell/cmd
 obj-$(CONFIG_PCI) += drivers/pci/pci.o
 obj-$(CONFIG_ATA) += drivers/block/ata.o
 obj-$(CONFIG_RTC) += drivers/rtc/rtc.o
+# UEFI=1 builds the experimental UEFI stub (arch/$(ARCH)/uefi.c)
+ifeq ($(UEFI),1)
+obj-y += arch/$(ARCH)/uefi.o
+endif
 arch-y := arch/$(ARCH)/boot.o arch/$(ARCH)/stubs.o arch/$(ARCH)/cpu.o arch/$(ARCH)/mm.o
 
 OBJS = $(addprefix $(BUILD)/,$(arch-y) $(obj-y))
