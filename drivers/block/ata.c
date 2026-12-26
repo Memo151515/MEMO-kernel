@@ -65,6 +65,26 @@ int ata_read(int i, uint32_t lba, uint32_t count, void *buf) {
     return 0;
 }
 
+int ata_write(int i, uint32_t lba, uint32_t count, const void *buf) {
+    if (i < 0 || i > 3 || !dev[i].present) return -ENODEV;
+    struct ata_dev *d = &dev[i];
+    uint16_t io = d->io; const uint16_t *p = buf;
+    if (lba + count > d->sectors || count == 0 || count > 255) return -EINVAL;
+    uintptr_t fl = irq_save();
+    if (!wait_not_busy(io)) { irq_restore(fl); return -EIO; }
+    outb(io + 6, (uint8_t)(0xE0 | (d->slave ? 0x10 : 0) | ((lba >> 24) & 0x0F)));
+    outb(io + 2, (uint8_t)count);
+    outb(io + 3, (uint8_t)lba); outb(io + 4, (uint8_t)(lba >> 8)); outb(io + 5, (uint8_t)(lba >> 16));
+    outb(io + 7, 0x30);
+    for (uint32_t s = 0; s < count; s++) {
+        if (!wait_drq(io)) { irq_restore(fl); return -EIO; }
+        for (int w = 0; w < 256; w++) outw(io, *p++);
+    }
+    if (!wait_not_busy(io)) { irq_restore(fl); return -EIO; }
+    irq_restore(fl);
+    return 0;
+}
+
 static int ata_init(void) {
     dev[0].io = 0x1F0; dev[1].io = 0x1F0; dev[1].slave = true;
     dev[2].io = 0x170; dev[3].io = 0x170; dev[3].slave = true;

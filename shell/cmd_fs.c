@@ -255,13 +255,13 @@ static int cmd_mount(int argc, char **argv) {
         sh_puts("ramfs on /\n");
         return 0;
     }
-    if (argc != 3) { sh_puts("usage: mount <disk 0-3> <dir>   (mounts an ext2 disk read-only)\n"); return 1; }
+    if (argc != 3) { sh_puts("usage: mount <disk 0-3> <dir>\n"); return 1; }
     bool ok; long d = kstrtol(argv[1], 10, &ok);
     fs_node_t *dir = fs_lookup(sh_cwd(), argv[2]);
     if (!ok || !dir) return fail("mount", argv[2], -ENOENT);
-    int rc = ext2_mount((int)d, dir);
+    int rc = ext2_mount((int)d, dir, 1);
     if (rc) return fail("mount", argv[1], rc);
-    sh_printf("mounted disk %ld (ext2, read-only) on %s\n", d, argv[2]);
+    sh_printf("mounted disk %ld on %s (write access depends on filesystem features)\n", d, argv[2]);
     return 0;
 }
 SHELL_CMD(mount, "[disk dir]", "mount an ext2 disk, or list mounts", cmd_mount);

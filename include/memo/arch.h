@@ -2,7 +2,11 @@
 #pragma once
 #include <memo/kernel.h>
 #include <arch/regs.h>
+#if defined(__x86_64__) || defined(__i386__)
 #include <arch/x86.h>
+#elif defined(__aarch64__)
+#include <arch/arm64.h>
+#endif
 
 extern const char arch_name[];
 

@@ -118,7 +118,12 @@ int fs_remove_tree(fs_node_t *n) {
 
 int fs_write(fs_node_t *f, const void *data, size_t len, bool append) {
     if (f->type != FS_FILE) return -EISDIR;
-    if (f->be) return -EROFS;
+    if (f->be) {
+        if (append) return -E2BIG; /* disk backend supports bounded in-place overwrite only */
+        int rc = ext2_write_file(f, data, len);
+        if (!rc && f->data && len) memcpy(f->data, data, len);
+        return rc;
+    }
     size_t off = append ? f->size : 0;
     size_t need = off + len;
     if (need > f->cap) {

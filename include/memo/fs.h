@@ -37,6 +37,7 @@ void       fs_path(fs_node_t *n, char *buf, size_t size);
 fs_node_t *fs_create_be(fs_node_t *parent, const char *name, int type, uint32_t ino, size_t size);
 void       fs_populate(fs_node_t *dir);              /* list a backend directory (no-op for RAM) */
 int        fs_load(fs_node_t *f);                    /* make f->data valid (no-op for RAM files) */
-int        ext2_mount(int disk, fs_node_t *dir);
+int        ext2_mount(int disk, fs_node_t *dir, int flags);
+int        ext2_write_file(fs_node_t *f, const void *data, size_t len);
 void       ext2_automount(void);
 void       fs_stats(size_t *nodes, size_t *bytes);

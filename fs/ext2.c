@@ -1,12 +1,15 @@
-/* MNG/MEMO - ext2 / ext3 / ext4 file system, read-only.
- * Supports classic block maps and ext4 extent trees, 64-bit group descriptors, flex_bg, htree
- * directories (read linearly) and any metadata checksum (not verified). Journal is ignored. */
+/* MNG/MEMO - ext2 / ext3 / ext4 file system.
+ * Read-only by default; ext2 read/write when mounted with flags=1.
+ * Supports classic block maps, ext4 extent trees, 64-bit group descriptors,
+ * flex_bg, htree directories (read linearly) and any metadata checksum
+ * (not verified). Journal is ignored (un journaled writes).
+ */
 #include <memo/fs.h>
 #include <memo/block.h>
 
 struct ext2_mnt {
-    int disk; uint32_t bsize, inodes_per_group, inode_size, first_data_block, gdt_block, ngroups, inodes_count;
-    uint32_t desc_size, incompat;
+    int disk; uint32_t bsize, inodes_per_group, inode_size, first_data_block,
+        gdt_block, ngroups, inodes_count; uint32_t desc_size, incompat, compat, ro_compat; int rw;
 };
 static struct ext2_mnt mnts[4];
 static int nmnt;
@@ -17,8 +20,16 @@ static uint16_t le16(const uint8_t *p) { return (uint16_t)(p[0] | (p[1] << 8)); 
 static int read_block(struct ext2_mnt *m, uint64_t blk, void *buf) {
     uint32_t spb = m->bsize / 512;
     uint64_t lba = blk * spb;
-    if (lba > 0xFFFFFFF0ull) return -EIO;                       /* ATA driver is LBA28/32 for now */
+    if (lba > 0xFFFFFFF0ull) return -EIO;
     return ata_read(m->disk, (uint32_t)lba, spb, buf);
+}
+
+/* --- block write helper (rw mounts only) --- */
+static int write_block(struct ext2_mnt *m, uint64_t blk, const void *buf) {
+    uint32_t spb = m->bsize / 512;
+    uint64_t lba = blk * spb;
+    if (lba > 0xFFFFFFF0ull) return -EIO;
+    return ata_write(m->disk, (uint32_t)lba, spb, (void *)buf);
 }
 
 #define EXT4_EXTENTS_FL 0x80000u
@@ -117,6 +128,26 @@ static int read_data(struct ext2_mnt *m, const struct inode *in, uint8_t *dst, s
     return 0;
 }
 
+/* --- data write to existing file blocks --- */
+static int write_data(struct ext2_mnt *m, const struct inode *in, const uint8_t *src, size_t size) {
+    if (!m->rw) return -EROFS;
+    uint8_t *buf = kmalloc(m->bsize);
+    if (!buf) return -ENOMEM;
+    for (size_t off = 0; off < size; off += m->bsize) {
+        uint64_t blk; int rc = bmap(m, in, (uint32_t)(off / m->bsize), &blk);
+        size_t c = MIN((size_t)m->bsize, size - off);
+        if (rc) { kfree(buf); return rc; }
+        if (!blk) { kfree(buf); return -EROFS; }
+        if (c != m->bsize && read_block(m, blk, buf)) { kfree(buf); return -EIO; }
+        if (c == m->bsize) memset(buf, 0, m->bsize);
+        memcpy(buf, src + off, c);
+        if (write_block(m, blk, buf)) { kfree(buf); return -EIO; }
+    }
+    kfree(buf);
+    return 0;
+}
+
+/* --- ext2 load file (read-only path) --- */
 static int ext2_load_file(fs_node_t *f) {
     struct ext2_mnt *m = &mnts[f->mount];
     struct inode in;
@@ -130,6 +161,18 @@ static int ext2_load_file(fs_node_t *f) {
     return 0;
 }
 
+/* --- ext2 write existing file --- */
+int ext2_write_file(fs_node_t *f, const void *data, size_t len) {
+    struct ext2_mnt *m = &mnts[f->mount];
+    if (!m->rw) return -EROFS;
+    struct inode in;
+    int rc = read_inode(m, f->ino, &in);
+    if (rc) return rc;
+    if (len > in.size) return -E2BIG;              /* do not grow (no block alloc yet) */
+    return write_data(m, &in, data, len); /* in-place only; inode metadata is unchanged */
+}
+
+/* --- ext2 load dir --- */
 static int ext2_load_dir(fs_node_t *dir) {
     struct ext2_mnt *m = &mnts[dir->mount];
     struct inode din;
@@ -159,7 +202,7 @@ static int ext2_load_dir(fs_node_t *dir) {
 
 static const struct fs_backend ext2_be = { "ext2/3/4", ext2_load_dir, ext2_load_file };
 
-int ext2_mount(int disk, fs_node_t *dir) {
+int ext2_mount(int disk, fs_node_t *dir, int flags) {
     if (nmnt >= 4 || dir->type != FS_DIR || dir->children) return -EINVAL;
     uint8_t sb[1024];
     int rc = ata_read(disk, 2, 2, sb);
@@ -171,12 +214,17 @@ int ext2_mount(int disk, fs_node_t *dir) {
     m->first_data_block = le32(sb + 20); m->gdt_block = m->first_data_block + 1;
     m->inode_size = le32(sb + 76) >= 1 ? le16(sb + 88) : 128;
     m->incompat = le32(sb + 96);
-    m->desc_size = (m->incompat & 0x80) ? le16(sb + 254) : 32;               /* INCOMPAT_64BIT */
+    m->compat = le32(sb + 92);
+    m->ro_compat = le32(sb + 100);
+    m->desc_size = (m->incompat & 0x80) ? le16(sb + 254) : 32;
     if (m->desc_size < 32) m->desc_size = 32;
-    if (m->incompat & (0x1 | 0x8 | 0x10 | 0x8000)) return -EINVAL;           /* compression, journal dev, meta_bg, inline_data */
+    /* Reject unknown incompatible features; never write journaled/checksummed/extents filesystems. */
+    if (m->incompat & (0x1 | 0x10 | 0x8000)) return -EINVAL;
     if (m->bsize > 65536 || !m->inodes_per_group || !m->inode_size) return -EINVAL;
     dir->be = &ext2_be; dir->mount = (uint32_t)nmnt; dir->ino = 2; dir->loaded = false;
+    m->rw = (flags & 1) && !(m->compat & 0x4) && !(m->incompat & 0x40) && !(m->ro_compat & 0x400);
     nmnt++;
+    printk("ext2/ext3/ext4: disk %d mounted on /disk (rw=%d)\n", disk, m->rw);
     return 0;
 }
 
@@ -187,6 +235,6 @@ void ext2_automount(void) {
         if (!ata_info(d, model, sizeof model, &sec, &present) || !present) continue;
         fs_node_t *dir = fs_find_child(fs_root(), "disk");
         if (!dir) dir = fs_create(fs_root(), "disk", FS_DIR);
-        if (dir && ext2_mount(d, dir) == 0) { printk("ext2/ext3/ext4: disk %d mounted on /disk (read-only)\n", d); return; }
+        if (dir && ext2_mount(d, dir, 1) == 0) { printk("ext2/ext3/ext4: disk %d mounted on /disk (safe rw=%d)\n", d, mnts[nmnt - 1].rw); return; }
     }
 }

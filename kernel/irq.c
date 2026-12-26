@@ -7,7 +7,11 @@ static irq_handler_t handlers[16];
 
 void irq_install_handler(int irq, irq_handler_t h) {
     handlers[irq] = h;
+#ifdef __aarch64__
+    /* ARM64: no 8259 PIC — nothing to unmask yet */
+#else
     pic_unmask(irq);
+#endif
 }
 
 static const char *const exc_names[32] = {
@@ -23,7 +27,9 @@ static void exception(struct regs *r) {
     uint32_t n = (uint32_t)r->int_no;
     console_set_color(C_LRED, C_BLACK);
     printk("\n[EXCEPTION %u] %s at ip=%p err=%#x", n, exc_names[n], (void *)(uintptr_t)REGS_IP(r), (unsigned)r->err_code);
+#ifndef __aarch64__
     if (n == 14) printk(" cr2=%p", (void *)read_cr2());
+#endif
     printk("\n");
     console_set_color(C_LGRAY, C_BLACK);
     if (arch_regs_from_user(r)) {
@@ -37,6 +43,10 @@ static void exception(struct regs *r) {
 void interrupt_dispatch(struct regs *r) {
     uint32_t n = (uint32_t)r->int_no;
     if (n < 32) { exception(r); return; }
+#ifdef __aarch64__
+    /* ARM64: no 8259 PIC/GIC handling yet */
+    return;
+#else
     if (n < 48) {
         int irq = (int)n - 32;
         if (pic_is_spurious(irq)) return;
@@ -45,4 +55,5 @@ void interrupt_dispatch(struct regs *r) {
         return;
     }
     if (n == 0x80) syscall_dispatch(r);
+#endif
 }

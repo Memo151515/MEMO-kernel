@@ -3,12 +3,22 @@
 
 void *memcpy(void *d, const void *s, size_t n) {
     void *r = d;
+#if defined(__i386__) || defined(__x86_64__)
     __asm__ volatile("rep movsb" : "+D"(d), "+S"(s), "+c"(n) : : "memory");
+#else
+    uint8_t *dp = d; const uint8_t *sp = s;
+    while (n--) *dp++ = *sp++;
+#endif
     return r;
 }
 void *memset(void *d, int c, size_t n) {
     void *r = d;
+#if defined(__i386__) || defined(__x86_64__)
     __asm__ volatile("rep stosb" : "+D"(d), "+c"(n) : "a"(c) : "memory");
+#else
+    uint8_t *dp = d;
+    while (n--) *dp++ = (uint8_t)c;
+#endif
     return r;
 }
 void *memmove(void *d, const void *s, size_t n) {
