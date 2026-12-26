@@ -3,8 +3,8 @@
 
 #define MEMO_VERSION_MAJOR 1
 #define MEMO_VERSION_MINOR 3
-#define MEMO_VERSION_PATCH 0
-#define MEMO_VERSION       "1.3.0"
+#define MEMO_VERSION_PATCH 1
+#define MEMO_VERSION       "1.3.1"
 
 #define MEMO_KERNEL_NAME   "MEMO"                 /* the kernel                  */
 #define MEMO_USERLAND_NAME "MNG"                  /* the userland                */

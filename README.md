@@ -1,4 +1,4 @@
-# MNG/MEMO — MEMO Kernel 1.3.0
+# MNG/MEMO — MEMO Kernel 1.3.1
 
 **MEMO** sıfırdan yazılmış deneysel bir kernel projesidir. **MNG** userland ile birlikte sistemin adı **MNG/MEMO** olur. Linux ABI ve sürücü uyumluluğu sınırlıdır; Linux kernel yerine geçmez.
 **MEMO** is an experimental from-scratch kernel project. Together with the **MNG** userland the system is called **MNG/MEMO**. Linux ABI and driver compatibility are limited; this is not a Linux kernel replacement.
@@ -9,8 +9,7 @@
 |---|---|
 | x86_64 (higher-half, long mode) ve i386 | çalışıyor / working (`make ARCH=...`) |
 | ARM64 / AArch64 | deneysel QEMU virt PL011 açılışı; henüz tam kernel portu değil / experimental UART bring-up only |
-| MBoot v1.2 (BIOS), VBE framebuffer, E820 | çalışıyor / working |
-| UEFI | **çalışmıyor / not working**: loader kernel'e başarılı handover yapamıyor |
+| MBoot v1.3 BIOS + x86_64 UEFI (QEMU OVMF) | kernel kabuğuna kadar açılıyor; UEFI bellek haritası alınıyor / reaches kernel shell; UEFI memory map passed |
 | Süreç başına bellek alanı, ELF yükleyici / per-process address spaces, ELF loader | **x86_64**, statik ELF (static / static-PIE) |
 | Linux x86_64 syscall uyumluluğu / Linux syscall ABI | temel set: glibc'li statik programlar çalışıyor / basic set, static glibc programs run |
 | ext2 | sınırlı in-place yazma; dosya büyütme, journal ve tutarlılık kurtarma yok |
@@ -24,8 +23,8 @@
 - **TCP, DNS**, soketler; **WiFi** (802.11 + firmware + WPA2), RTL8139/RTL8169/virtio-net sürücüleri
 - **Dinamik linkleme** (ld.so / `PT_INTERP`), `fork`/`execve`/`wait4`/`clone`/threads, pipe, signals → busybox, Wine, glibc'li çoğu program
 - **Çekirdek modülü uyumluluk katmanı (LinuxKPI benzeri)**: Linux kernel API'sini taklit eden bir katman — NVIDIA'nın kapalı `nvidia.ko` sürücüsü için gerekli, çok büyük bir iş
-- **UEFI**: mevcut EFI loader OVMF altında kernel'e başarılı geçiş yapmıyor. GOP handover, EFI memory map, ACPI ve Secure Boot desteği yok.
-- **Normal PC donanımı**: BIOS/CSM ile MBoot üzerinden sınırlı x86 önyükleme var. UEFI, ACPI, AHCI/NVMe, USB klavye/fare ve farklı GPU sürücüleri olmadan genel donanım desteği yok.
+- **UEFI**: x86_64 OVMF açılışı ve boot-info/bellek haritası aktarımı çalışıyor. GOP framebuffer, ACPI tabloları, EFI runtime ve Secure Boot desteği yok.
+- **Normal PC donanımı**: BIOS/CSM ve x86_64 UEFI için QEMU açılış testleri geçiyor. Gerçek donanım kapsamı sınırlı; AHCI/NVMe, USB klavye/fare ve farklı GPU sürücüleri yok.
 - **ARM64**: şu an yalnız QEMU `virt` üzerinde PL011 seri boot testi; scheduler, MMU, GIC, shell ve sürücüler ARM64'e taşınmadı.
 - **Wayland/X11 ve masaüstü (Hyprland, XFCE, KDE Plasma)**: DRM/KMS, evdev, Mesa + GPU sürücüsü, unix soketleri, mmap/poll/epoll/eventfd, shm, D-Bus gerekir
 
@@ -57,7 +56,7 @@ kernel/        main, irq, scheduler, mm/pmm, syscall, proc/ (vm, elf, Linux sysc
 mm/ lib/ fs/   heap, string/printf, ramfs, ext2/3/4 (salt okunur)
 drivers/       console, serial, keyboard, pic, pit, rtc, pci, block/ata, net/e1000
 shell/         shell + cmd_*.c
-include/memo/  başlıklar / headers (version.h: MNG/MEMO 1.3.0)
+include/memo/  başlıklar / headers (version.h: MNG/MEMO 1.3.1)
 tools/ configs/ scripts/
 ```
 Yeni sürücü: `device_initcall()` / `late_initcall()` + `driver_register()`. Yeni komut: `SHELL_CMD(...)`.

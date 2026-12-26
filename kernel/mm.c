@@ -23,7 +23,15 @@ void mm_init(void) {
     for (int i = 0; i < n; i++) {
         if (m[i].type != MMAP_USABLE) continue;
         ram_total += m[i].len;
-        if (m[i].base <= 0x100000 && m[i].base + m[i].len > 0x100000) top = m[i].base + m[i].len;
+        uint64_t end = m[i].base + m[i].len;
+        if (end < m[i].base) end = ~0ULL;
+        /* UEFI reports the kernel's allocation as LoaderData, so the first
+           conventional range can start just above kernel_end rather than
+           containing 1 MiB as a BIOS E820 entry normally does. Select the
+           usable range adjacent to the kernel for the current contiguous
+           heap/frame allocator. */
+        if (m[i].base <= lo + (1ULL << 20) && end > lo && end > top)
+            top = end;
     }
     if (top == 0) top = 16ULL << 20;                         /* no memory map: assume 16 MiB */
     if (top > RAM_CAP) top = RAM_CAP;
